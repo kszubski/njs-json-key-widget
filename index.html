@@ -81,22 +81,6 @@
     .status-error {
       color: #c62828;
     }
-
-    .test-panel {
-      margin-top: 8px;
-      padding-top: 12px;
-      border-top: 1px dashed #ddd;
-    }
-
-    .test-panel .hint {
-      font-size: 12px;
-      color: #999;
-      margin-bottom: 6px;
-    }
-
-    .hidden {
-      display: none;
-    }
   </style>
 </head>
 
@@ -106,18 +90,6 @@
       <label for="value">Value</label>
       <input type="text" id="value" readonly value="">
       <div class="status" id="status">Waiting for JSON…</div>
-    </div>
-
-    <!-- Shown only outside Jotform (standalone preview / ?test=1) -->
-    <div class="test-panel hidden" id="testPanel">
-      <div class="hint">Test input — paste a JSON string to simulate incoming data:</div>
-      <div class="field-group">
-        <textarea id="testJson" placeholder='{"zipCode":"10001","city":"New York"}'></textarea>
-      </div>
-      <div class="field-group">
-        <label for="testKey">keyValue</label>
-        <input type="text" id="testKey" placeholder="city">
-      </div>
     </div>
   </div>
 
@@ -168,12 +140,9 @@
       }
 
       function getKey() {
-        var fromSetting = (window.JFCustomWidget && JFCustomWidget.getWidgetSetting)
-          ? JFCustomWidget.getWidgetSetting('keyValue')
-          : null;
-        if (fromSetting) return fromSetting;
-        var testKey = document.getElementById('testKey');
-        return (testKey && testKey.value) || '';
+        return (window.JFCustomWidget && JFCustomWidget.getWidgetSetting)
+          ? (JFCustomWidget.getWidgetSetting('keyValue') || '')
+          : '';
       }
 
       // Parse the incoming JSON string and push the extracted value to Jotform.
@@ -228,19 +197,6 @@
         JFCustomWidget.subscribe('submit', function () {
           JFCustomWidget.sendSubmit({ value: currentValue, valid: true });
         });
-      }
-
-      // ---- Standalone test mode (GitHub Pages preview, not inside Jotform) ----
-      var standalone = (window.self === window.top) || /[?&]test=1/.test(location.search);
-      if (standalone) {
-        var panel = document.getElementById('testPanel');
-        var testJson = document.getElementById('testJson');
-        var testKey = document.getElementById('testKey');
-        panel.classList.remove('hidden');
-        function rerun() { process(testJson.value); }
-        testJson.addEventListener('input', rerun);
-        testKey.addEventListener('input', rerun);
-        resize();
       }
     })();
   </script>
