@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>JSON Key Widget</title>
+  <script src="//js.jotform.com/JotFormCustomWidget.min.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+      background: transparent;
+      padding: 0;
+      font-size: 14px;
+      color: #333;
+    }
+
+    .widget-wrapper {
+      width: 100%;
+      max-width: 430px;
+    }
+
+    .field-group {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      margin-bottom: 16px;
+    }
+
+    label {
+      font-size: 14px;
+      color: #333;
+      font-weight: normal;
+    }
+
+    input[type="text"] {
+      width: 100%;
+      padding: 8px 10px;
+      font-size: 14px;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+      background: #fff;
+      color: #333;
+    }
+
+    input[readonly] {
+      background: #f5f5f5;
+    }
+
+    textarea {
+      width: 100%;
+      min-height: 90px;
+      padding: 8px 10px;
+      font-size: 13px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+      resize: vertical;
+    }
+
+    .status {
+      font-size: 12px;
+      color: #888;
+      margin-top: 2px;
+    }
+
+    .status-ok {
+      color: #2e7d32;
+    }
+
+    .status-warn {
+      color: #b26a00;
+    }
+
+    .status-error {
+      color: #c62828;
+    }
+
+    .test-panel {
+      margin-top: 8px;
+      padding-top: 12px;
+      border-top: 1px dashed #ddd;
+    }
+
+    .test-panel .hint {
+      font-size: 12px;
+      color: #999;
+      margin-bottom: 6px;
+    }
+
+    .hidden {
+      display: none;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="widget-wrapper">
+    <div class="field-group">
+      <label for="value">Value</label>
+      <input type="text" id="value" readonly value="">
+      <div class="status" id="status">Waiting for JSON…</div>
+    </div>
+
+    <!-- Shown only outside Jotform (standalone preview / ?test=1) -->
+    <div class="test-panel hidden" id="testPanel">
+      <div class="hint">Test input — paste a JSON string to simulate incoming data:</div>
+      <div class="field-group">
+        <textarea id="testJson" placeholder='{"zipCode":"10001","city":"New York"}'></textarea>
+      </div>
+      <div class="field-group">
+        <label for="testKey">keyValue</label>
+        <input type="text" id="testKey" placeholder="city">
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      var output = document.getElementById('value');
+      var statusEl = document.getElementById('status');
+      var currentValue = '';
+
+      function resize() {
+        if (window.JFCustomWidget && JFCustomWidget.requestFrameResize) {
+          JFCustomWidget.requestFrameResize({ height: document.body.scrollHeight });
+        }
+      }
+
+      function setStatus(text, cls) {
+        statusEl.textContent = text;
+        statusEl.className = 'status' + (cls ? ' ' + cls : '');
+      }
+
+      // Resolve a possibly dotted key path (e.g. "address.city") against an object.
+      function resolveKey(obj, keyPath) {
+        if (!keyPath) return undefined;
+        return String(keyPath).split('.').reduce(function (acc, part) {
+          return (acc === null || acc === undefined) ? undefined : acc[part];
+        }, obj);
+      }
+
+      function toStringValue(v) {
+        if (v === null || v === undefined) return '';
+        if (typeof v === 'object') return JSON.stringify(v);
+        return String(v);
+      }
+
+      // Only treat a string as the source JSON if it actually parses to an
+      // object/array — this avoids mistaking the widget's own saved value
+      // (the extracted scalar) for incoming JSON.
+      function tryParseJson(str) {
+        if (typeof str !== 'string' || str.trim() === '') return undefined;
+        try {
+          var parsed = JSON.parse(str);
+          return (parsed && typeof parsed === 'object') ? parsed : undefined;
+        } catch (e) {
+          return null; // signals "looked like input but was invalid"
+        }
+      }
+
+      function getKey() {
+        var fromSetting = (window.JFCustomWidget && JFCustomWidget.getWidgetSetting)
+          ? JFCustomWidget.getWidgetSetting('keyValue')
+          : null;
+        if (fromSetting) return fromSetting;
+        var testKey = document.getElementById('testKey');
+        return (testKey && testKey.value) || '';
+      }
+
+      // Parse the incoming JSON string and push the extracted value to Jotform.
+      function process(jsonString) {
+        var keyValue = getKey();
+        var parsed = tryParseJson(jsonString);
+        var valid = true;
+        var extracted = '';
+
+        if (parsed === undefined) {
+          setStatus('Waiting for JSON…');
+        } else if (parsed === null) {
+          valid = false;
+          setStatus('Invalid JSON', 'status-error');
+        } else if (!keyValue) {
+          valid = false;
+          setStatus('No keyValue parameter set', 'status-warn');
+        } else {
+          var found = resolveKey(parsed, keyValue);
+          extracted = toStringValue(found);
+          if (found === undefined) {
+            setStatus('Key "' + keyValue + '" not found in JSON', 'status-warn');
+          } else {
+            setStatus('OK', 'status-ok');
+          }
+        }
+
+        currentValue = extracted;
+        output.value = extracted;
+        if (window.JFCustomWidget && JFCustomWidget.sendData) {
+          JFCustomWidget.sendData({ value: extracted, valid: valid });
+        }
+        resize();
+      }
+
+      // ---- Jotform lifecycle ----
+      if (window.JFCustomWidget && JFCustomWidget.subscribe) {
+        JFCustomWidget.subscribe('ready', function () {
+          // JSON may arrive as a dedicated "json" parameter (static) or as the
+          // populated field value (dynamic, before we overwrite it).
+          var initial = JFCustomWidget.getWidgetSetting('json') ||
+                        JFCustomWidget.getWidgetSetting('value') || '';
+          process(initial);
+        });
+
+        // Live updates pushed by an "Update/Calculate Field" condition.
+        JFCustomWidget.subscribe('populate', function (data) {
+          var incoming = data && (data.value !== undefined ? data.value : data);
+          process(incoming || '');
+        });
+
+        JFCustomWidget.subscribe('submit', function () {
+          JFCustomWidget.sendSubmit({ value: currentValue, valid: true });
+        });
+      }
+
+      // ---- Standalone test mode (GitHub Pages preview, not inside Jotform) ----
+      var standalone = (window.self === window.top) || /[?&]test=1/.test(location.search);
+      if (standalone) {
+        var panel = document.getElementById('testPanel');
+        var testJson = document.getElementById('testJson');
+        var testKey = document.getElementById('testKey');
+        panel.classList.remove('hidden');
+        function rerun() { process(testJson.value); }
+        testJson.addEventListener('input', rerun);
+        testKey.addEventListener('input', rerun);
+        resize();
+      }
+    })();
+  </script>
+</body>
+
+</html>
